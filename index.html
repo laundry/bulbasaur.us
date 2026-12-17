@@ -330,6 +330,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
     .pokemon-img.hidden-in-ball {
       opacity: 0;
       transform: scale(0.12);
+      transition: none !important;
     }
 
     .pokemon-img.emerging {
@@ -338,8 +339,8 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
     }
 
     @keyframes emergeFromBall {
-      0%   { opacity: 0.2; transform: scale(0.18); filter: brightness(8); }
-      55%  { opacity: 1; transform: scale(1.08); filter: brightness(4); }
+      0%   { opacity: 0.2; transform: scale(0.18); filter: brightness(0) saturate(100%) invert(100%) sepia(0%) saturate(100%) hue-rotate(196deg) brightness(100%) contrast(100%) drop-shadow(0px 0px 12px rgba(200, 245, 255, 0.95)); }
+      55%  { opacity: 1; transform: scale(1.08); filter: brightness(0) saturate(100%) invert(75%) sepia(35%) saturate(900%) hue-rotate(196deg) brightness(90%) contrast(110%) drop-shadow(0px 0px 8px rgba(180, 240, 255, 0.7)); }
       100% { opacity: 1; transform: scale(1); filter: brightness(0) saturate(100%) invert(14%) sepia(78%) saturate(2650%) hue-rotate(196deg) brightness(62%) contrast(115%) drop-shadow(3px 4px 0 rgba(8, 22, 58, 0.55)); }
     }
 
@@ -880,7 +881,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
       </div>
 
       <!-- Energy Beam Burst -->
-      <div class="beam-burst fire" id="beamBurst" aria-hidden="true"></div>
+      <div class="beam-burst" id="beamBurst" aria-hidden="true"></div>
 
       <!-- Mystery Pokémon Silhouette / Full-Color Reveal -->
       <div class="poke-slot">
@@ -897,7 +898,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
       <div class="crt-scanlines" aria-hidden="true"></div>
 
       <!-- Minimal Retro Press Start Overlay -->
-      <div class="start-curtain hidden" id="startCurtain">
+      <div class="start-curtain" id="startCurtain">
         <svg class="start-ball" viewBox="0 0 100 100" aria-hidden="true">
           <circle cx="50" cy="50" r="42" fill="#f8f8f0" stroke="#111" stroke-width="7"></circle>
           <path d="M 8 50 A 42 42 0 0 1 92 50 Z" fill="#e52521" stroke="#111" stroke-width="7"></path>
@@ -1310,6 +1311,15 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
       state.current = state.queue[index];
       state.choices = buildChoices(state.current);
       state.revealed = false;
+
+      if (animate) {
+        clearAnimTimers();
+        el.pokeballStage.classList.remove("throwing", "opening");
+        el.beamBurst.classList.remove("fire");
+        el.pokemonImg.classList.remove("emerging");
+        el.pokemonImg.classList.add("hidden-in-ball");
+        void el.pokemonImg.offsetWidth;
+      }
 
       el.tvScreen.classList.remove("revealed");
       el.nextBtn.hidden = true;
