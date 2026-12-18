@@ -184,6 +184,45 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
       opacity: 1;
     }
 
+    .tv-screen.failed {
+      border-color: #dc2626;
+      box-shadow: 0 0 0 3px #ef4444, 0 0 24px rgba(220, 38, 38, 0.75), 4px 4px 0 #07090d;
+      animation: screenShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    .tv-screen.failed .bg-reveal {
+      filter: saturate(1.15) hue-rotate(-18deg) brightness(0.75);
+    }
+
+    @keyframes screenShake {
+      0%, 100% { transform: translateX(0); }
+      15% { transform: translateX(-10px) rotate(-0.6deg); }
+      30% { transform: translateX(9px) rotate(0.6deg); }
+      45% { transform: translateX(-7px) rotate(-0.4deg); }
+      60% { transform: translateX(6px) rotate(0.4deg); }
+      75% { transform: translateX(-3px); }
+    }
+
+    .fail-flash {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at center, rgba(239, 68, 68, 0.25) 0%, rgba(185, 28, 28, 0.78) 100%);
+      box-shadow: inset 0 0 48px rgba(220, 38, 38, 0.95);
+    }
+
+    .fail-flash.fire {
+      animation: failFlashAnim 0.65s ease-out forwards;
+    }
+
+    @keyframes failFlashAnim {
+      0%   { opacity: 0.95; }
+      35%  { opacity: 0.6; }
+      100% { opacity: 0.28; }
+    }
+
     /* Subtle retro CRT scanlines */
     .crt-scanlines {
       position: absolute;
@@ -409,8 +448,28 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
     }
 
     .reveal-verdict.miss {
-      background: #fca5a5;
-      color: #450a0a;
+      background: #dc2626;
+      color: #ffffff;
+      border: 3px solid #111111;
+      font-size: clamp(10px, 1.8vw, 15px);
+      padding: 6px 12px;
+      box-shadow: 3px 3px 0 #111111, 0 0 14px rgba(220, 38, 38, 0.85);
+      animation: failStamp 0.35s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+    }
+
+    @keyframes failStamp {
+      0%   { transform: scale(1.6) rotate(-4deg); }
+      65%  { transform: scale(0.95) rotate(1deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+
+    .gb-dialog.is-failed {
+      border-color: #dc2626 !important;
+      box-shadow: 0 0 0 2px #ef4444, 4px 4px 0 #07090d !important;
+    }
+
+    .gb-dialog.is-failed .gb-prompt-text {
+      color: #991b1b !important;
     }
 
     /* Start Overlay (Minimal Retro Nintendo Press Start) */
@@ -864,9 +923,12 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
       <img class="bg-layer bg-question" src="https://raw.githubusercontent.com/Malcomian/whos-that-pokemon/master/src/img/WhosThatPokemon.jpg" alt="">
       <img class="bg-layer bg-reveal" src="https://raw.githubusercontent.com/Malcomian/whos-that-pokemon/master/src/img/WhosThatPokemon_reveal_logo.jpg" alt="">
 
-      <!-- Animated Anime PokÃ©ball (throws in & splits open!) -->
+      <!-- Animated Anime Pokéball (throws in & splits open!) -->
       <div class="pokeball-stage" id="pokeballStage" aria-hidden="true">
         <svg class="pokeball-svg" viewBox="0 0 100 100">
+          <g class="pokeball-bottom">
+            <path d="M 8 50 A 42 42 0 0 0 92 50 Z" fill="#f8f8f0" stroke="#111" stroke-width="6"></path>
+          </g>
           <g class="pokeball-top">
             <path d="M 8 50 A 42 42 0 0 1 92 50 Z" fill="#e52521" stroke="#111" stroke-width="6"></path>
             <rect x="8" y="45" width="84" height="10" fill="#111"></rect>
@@ -874,14 +936,12 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
             <circle cx="50" cy="50" r="14" fill="#fff" stroke="#111" stroke-width="6"></circle>
             <circle cx="50" cy="50" r="6" fill="#fff" stroke="#111" stroke-width="3"></circle>
           </g>
-          <g class="pokeball-bottom">
-            <path d="M 8 50 A 42 42 0 0 0 92 50 Z" fill="#f8f8f0" stroke="#111" stroke-width="6"></path>
-          </g>
         </svg>
       </div>
 
       <!-- Energy Beam Burst -->
       <div class="beam-burst" id="beamBurst" aria-hidden="true"></div>
+      <div class="fail-flash" id="failFlash" aria-hidden="true"></div>
 
       <!-- Mystery Pokémon Silhouette / Full-Color Reveal -->
       <div class="poke-slot">
@@ -933,7 +993,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
     </section>
 
     <!-- Classic Nintendo / Game Boy Battle Menu Box -->
-    <section class="gb-dialog" aria-label="Pokémon selection menu">
+    <section class="gb-dialog" id="gbDialog" aria-label="Pokémon selection menu">
       <div class="gb-prompt-row">
         <div class="gb-prompt-text" id="gbPrompt">WHO'S THAT POKEMON?</div>
         <button type="button" class="gb-dex-toggle" id="dexToggleBtn">ALL 30</button>
@@ -1015,9 +1075,40 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
         this.wrongBuzz = new Audio(WRONG_BUZZ_URI);
         this.cry = null;
         this.timers = [];
+        this.ctx = null;
+        this.boostWired = false;
         [this.intro, this.ballOpen, this.correctChime, this.wrongBuzz].forEach(a => {
           a.preload = "auto";
         });
+      }
+
+      unlock() {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          if (!this.ctx) {
+            this.ctx = new AC();
+            const comp = this.ctx.createDynamicsCompressor();
+            comp.threshold.value = -10;
+            comp.knee.value = 12;
+            comp.ratio.value = 6;
+            comp.connect(this.ctx.destination);
+
+            const wireBoost = (audioEl, gainVal) => {
+              const src = this.ctx.createMediaElementSource(audioEl);
+              const gain = this.ctx.createGain();
+              gain.gain.value = gainVal;
+              src.connect(gain);
+              gain.connect(comp);
+            };
+            wireBoost(this.intro, 1.85);
+            wireBoost(this.wrongBuzz, 1.6);
+            this.boostWired = true;
+          }
+          if (this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        } catch (_) {}
       }
 
       clearTimers() {
@@ -1072,7 +1163,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
           }
           this._log("whos_that_pokemon");
           this.intro.currentTime = 0;
-          this.intro.volume = 0.9;
+          this.intro.volume = 1.0;
           this.intro.onended = finishOnce;
           const p = this.intro.play();
           if (p && typeof p.catch === "function") {
@@ -1082,7 +1173,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
           }
           // Safety fallback in case browser pauses/blocks audio ended event
           this.timers.push(setTimeout(finishOnce, 5200));
-        }, 900));
+        }, 800));
       }
 
       playCorrect(pokemon, onDone) {
@@ -1116,7 +1207,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
           return;
         }
         this.wrongBuzz.currentTime = 0;
-        this.wrongBuzz.volume = 0.85;
+        this.wrongBuzz.volume = 1.0;
         this.wrongBuzz.play().catch(() => {});
 
         if (onDone) {
@@ -1169,6 +1260,8 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
       tvScreen: document.getElementById("tvScreen"),
       pokeballStage: document.getElementById("pokeballStage"),
       beamBurst: document.getElementById("beamBurst"),
+      failFlash: document.getElementById("failFlash"),
+      gbDialog: document.getElementById("gbDialog"),
       pokemonImg: document.getElementById("pokemonImg"),
       revealName: document.getElementById("revealName"),
       revealVerdict: document.getElementById("revealVerdict"),
@@ -1321,7 +1414,9 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
         void el.pokemonImg.offsetWidth;
       }
 
-      el.tvScreen.classList.remove("revealed");
+      el.tvScreen.classList.remove("revealed", "failed");
+      el.failFlash.classList.remove("fire");
+      el.gbDialog.classList.remove("is-failed");
       el.nextBtn.hidden = true;
       el.gbPrompt.textContent = "WHO'S THAT POKEMON?";
       el.pokemonImg.alt = "Mystery Pokémon silhouette";
@@ -1384,10 +1479,17 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
       }
       updateScoreHud();
 
-      // Flash beam + reveal full color artwork + replace 3D ? with name
+      // Reveal full color artwork + replace 3D ? with name
       el.beamBurst.classList.remove("fire");
-      void el.beamBurst.offsetWidth;
-      el.beamBurst.classList.add("fire");
+      el.failFlash.classList.remove("fire");
+      void el.tvScreen.offsetWidth;
+      if (isCorrect) {
+        el.beamBurst.classList.add("fire");
+      } else {
+        el.failFlash.classList.add("fire");
+        el.tvScreen.classList.add("failed");
+        el.gbDialog.classList.add("is-failed");
+      }
       el.tvScreen.classList.add("revealed");
       el.pokemonImg.classList.remove("hidden-in-ball", "emerging");
       el.pokemonImg.alt = `${p.name} official artwork`;
@@ -1398,11 +1500,11 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
         el.revealVerdict.className = "reveal-verdict ok";
         el.gbPrompt.textContent = `GOTCHA! IT'S ${p.name.toUpperCase()}!`;
       } else {
-        el.revealVerdict.textContent = "WRONG!";
+        el.revealVerdict.textContent = "✕ WRONG! ✕";
         el.revealVerdict.className = "reveal-verdict miss";
         el.gbPrompt.textContent = guessedName
-          ? `NOPE (${guessedName.toUpperCase()})! IT'S ${p.name.toUpperCase()}!`
-          : `IT'S ${p.name.toUpperCase()}!`;
+          ? `✕ WRONG! NOT ${guessedName.toUpperCase()} — IT'S ${p.name.toUpperCase()}!`
+          : `✕ TIME'S UP — IT'S ${p.name.toUpperCase()}!`;
       }
 
       el.nextBtn.hidden = false;
@@ -1445,6 +1547,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
     }
 
     function nextRound() {
+      sfx.unlock();
       if (!state.started) {
         startGame(true);
         return;
@@ -1686,6 +1789,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
     // BOOT & CONTROLS
     // =========================================================================
     function startGame(playIntro = true) {
+      sfx.unlock();
       if (state.started) return;
       state.started = true;
       el.startCurtain.classList.add("hidden");
@@ -1715,6 +1819,7 @@ body.sqs-edit-mode-active #bulbasaur-sq-root {
     el.dexFilter.addEventListener("input", e => renderDex(e.target.value));
 
     el.restartBtn.addEventListener("click", () => {
+      sfx.unlock();
       state.queue = buildQueue();
       state.score = 0;
       state.streak = 0;
